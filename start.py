@@ -10,6 +10,8 @@ import psutil
 from ollama import Client
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import threading
+from collections import deque
 
 # Performance environment variables for optimal Ollama performance
 os.environ["OLLAMA_FLASH_ATTENTION"] = "1"
@@ -60,6 +62,67 @@ def safe_print(text, prefix="", end="\n", flush=False):
     else:
         print(f"{prefix}{text}", end=end, flush=flush)
 
+# Performance monitoring and streaming class
+class PerformanceMonitor:
+    def __init__(self):
+        self.reset_metrics()
+        
+    def reset_metrics(self):
+        self.start_time = None
+        self.first_token_time = None
+        self.last_token_time = None
+        self.token_count = 0
+        self.char_count = 0
+        self.tokens_buffer = deque(maxlen=10)  # For rolling average
+        
+    def start_timing(self):
+        self.reset_metrics()
+        self.start_time = time.time()
+        print("🔄 Processing request...", flush=True)
+        
+    def first_token_received(self):
+        if self.first_token_time is None:
+            self.first_token_time = time.time()
+            ttft = self.first_token_time - self.start_time
+            print(f"\n⚡ First token in {ttft:.2f}s | Streaming:", end=" ", flush=True)
+    
+    def token_received(self, content):
+        current_time = time.time()
+        # Count all content, not just non-whitespace
+        if content:  
+            self.token_count += 1
+            self.char_count += len(content)
+            self.tokens_buffer.append(current_time)
+            
+            # Calculate tokens per second (rolling average)
+            if len(self.tokens_buffer) > 1:
+                time_span = self.tokens_buffer[-1] - self.tokens_buffer[0]
+                if time_span > 0:
+                    tps = (len(self.tokens_buffer) - 1) / time_span
+                    print(f"[{tps:.1f}t/s]", end="", flush=True)
+        
+        self.last_token_time = current_time
+        print(content, end="", flush=True)
+    
+    def finish_timing(self):
+        end_time = time.time()
+        total_time = end_time - self.start_time
+        
+        if self.token_count > 0:
+            avg_tps = self.token_count / (self.last_token_time - self.first_token_time) if self.first_token_time else 0
+            ttft = self.first_token_time - self.start_time if self.first_token_time else total_time
+            
+            print(f"\n📊 Performance: {total_time:.2f}s total | {self.token_count} tokens | {avg_tps:.1f} tok/s avg | TTFT: {ttft:.2f}s")
+        else:
+            print(f"\n⏱️ Response time: {total_time:.2f}s (no tokens detected)")
+        
+        return {
+            "total_time": total_time,
+            "token_count": self.token_count,
+            "tokens_per_second": avg_tps if self.token_count > 0 else 0,
+            "time_to_first_token": ttft if self.first_token_time else total_time
+        }
+
 # Performance-optimized Ollama client class
 class PerformanceOptimizedClient:
     def __init__(self, model_name):
@@ -83,11 +146,14 @@ class PerformanceOptimizedClient:
         except Exception as e:
             print(f"⚠ Preload warning: {e}")
     
-    def fast_chat(self, messages, stream=False):
-        """Optimized chat with minimal overhead and smart context management"""
+    def fast_chat(self, messages, stream=False, monitor=None):
+        """Optimized chat with performance monitoring and streaming support"""
         try:
             # Use only recent context to reduce processing time
             recent_messages = messages[-5:] if len(messages) > 5 else messages
+            
+            if monitor:
+                print(f"📋 Context: {len(recent_messages)} messages | Model: {self.model_name}")
             
             return self.client.chat(
                 model=self.model_name,
@@ -104,6 +170,82 @@ class PerformanceOptimizedClient:
                 }
             )
         except Exception as e:
+            if monitor:
+                print(f"❌ Error: {str(e)}")
+            return {"error": str(e)}
+    
+    def fast_chat_streaming(self, messages, monitor=None):
+        """Streaming chat with real-time performance monitoring"""
+        try:
+            if monitor:
+                monitor.start_timing()
+            
+            response_content = ""
+            first_token = True
+            tool_calls = []
+            
+            # Use only recent context to reduce processing time
+            recent_messages = messages[-5:] if len(messages) > 5 else messages
+            
+            if monitor:
+                print(f"📋 Context: {len(recent_messages)} messages | Model: {self.model_name}")
+            
+            for chunk in self.client.chat(
+                model=self.model_name,
+                messages=recent_messages,
+                stream=True,
+                options={
+                    "num_ctx": 8192,
+                    "temperature": 0.7,
+                    "num_predict": 256,
+                    "top_p": 0.9,
+                    "keep_alive": -1,
+                    "stop": ["\n\n\n"],
+                    "repeat_penalty": 1.1
+                }
+            ):
+                # Debug: Print chunk structure to understand what we're getting
+                if monitor and first_token:
+                    print(f"\n🔍 Debug - Chunk type: {type(chunk)}, has message: {hasattr(chunk, 'message')}")
+                    if hasattr(chunk, 'message') and chunk.message:
+                        print(f"🔍 Message content: '{chunk.message.content}', has tool_calls: {hasattr(chunk.message, 'tool_calls')}")
+                
+                if hasattr(chunk, 'message') and chunk.message:
+                    if hasattr(chunk.message, 'content') and chunk.message.content:
+                        content = chunk.message.content
+                        if first_token and monitor:
+                            monitor.first_token_received()
+                            first_token = False
+                        
+                        if monitor:
+                            monitor.token_received(content)
+                        else:
+                            print(content, end="", flush=True)
+                        
+                        response_content += content
+                    
+                    # Check for tool calls
+                    if hasattr(chunk.message, 'tool_calls') and chunk.message.tool_calls:
+                        tool_calls.extend(chunk.message.tool_calls)
+            
+            # Create a response object that mimics the non-streaming response
+            class MockMessage:
+                def __init__(self, content, tool_calls=None):
+                    self.content = content
+                    self.tool_calls = tool_calls or []
+            
+            class MockResponse:
+                def __init__(self, message):
+                    self.message = message
+            
+            if monitor:
+                perf_stats = monitor.finish_timing()
+            
+            return MockResponse(MockMessage(response_content, tool_calls))
+            
+        except Exception as e:
+            if monitor:
+                print(f"\n❌ Streaming error: {str(e)}")
             return {"error": str(e)}
 
 # 1. Initialize optimized Ollama client
@@ -402,7 +544,12 @@ def manage_conversation_memory(messages, max_history=6):
         return system_msgs + recent_msgs
     return messages
 
-print("🎲 Optimized D&D Assistant Ready! Type 'exit' to quit.\n")
+# Initialize performance monitor
+performance_monitor = PerformanceMonitor()
+
+print("🎲 Optimized D&D Assistant Ready! Type 'exit' to quit.")
+print("💡 Features: Real-time streaming, performance monitoring, tool execution timing")
+print("📊 Performance metrics will be displayed after each response.\n")
 logger.info("Optimized session started.")
 
 while True:
@@ -447,31 +594,34 @@ while True:
     messages = manage_conversation_memory(messages)
 
     try:
-        # Use optimized client for faster responses
-        start_time = time.time()
-        response = client.fast_chat(messages, stream=False)
+        # Show request processing status
+        print(f"🎲 Processing: \"{user_input}\"")
+        
+        # Use streaming with performance monitoring
+        tool_start_time = time.time()
+        response = client.fast_chat_streaming(messages, monitor=performance_monitor)
 
         # Handle optimized response
-        if "error" in response:
-            safe_print(f"Error: {response['error']}")
+        if hasattr(response, 'get') and response.get('error'):
+            safe_print(f"\n❌ Error: {response['error']}")
+            continue
+        elif isinstance(response, dict) and "error" in response:
+            safe_print(f"\n❌ Error: {response['error']}")
             continue
             
         output = response.message.content.strip()
-        safe_print(output, "Eldran: ")
         
-        # Performance monitoring (only log slow responses)
-        response_time = time.time() - start_time
-        if response_time > 2.0:
-            print(f" [Response time: {response_time:.1f}s]")
-        
-        # Check for tool calls
+        # Check for tool calls and measure tool execution time
         if hasattr(response.message, 'tool_calls') and response.message.tool_calls:
             # Add assistant message first
             messages.append({"role": "assistant", "content": output})
             
-            # Process tool calls
-            for tool_call in response.message.tool_calls:
+            # Process tool calls with detailed timing
+            print(f"\n🔧 Executing {len(response.message.tool_calls)} tool call(s)...")
+            
+            for i, tool_call in enumerate(response.message.tool_calls):
                 tool_name = tool_call.function.name
+                tool_exec_start = time.time()
                 
                 try:
                     # Handle arguments
@@ -482,11 +632,15 @@ while True:
                     else:
                         args = {}
                     
+                    print(f"  ⚙️  Tool {i+1}: {tool_name}({', '.join(f'{k}={v}' for k, v in args.items())})", end=" ")
+                    
                     # Execute D&D tools
                     if tool_name in tool_schemas:
                         result = execute_tool(tool_name, args)
+                        tool_exec_time = time.time() - tool_exec_start
+                        
                         description = result.get('description', str(result)) if isinstance(result, dict) else str(result)
-                        safe_print(f"[{tool_name.replace('_', ' ').title()}: {description}]")
+                        print(f"-> {description} [{tool_exec_time*1000:.1f}ms]")
                         
                         messages.append({
                             "role": "tool", 
@@ -496,7 +650,8 @@ while True:
                     
                     # Acknowledge native tools
                     elif tool_name in built_in_tools:
-                        safe_print(f"[Native Tool: {tool_name} executed]")
+                        tool_exec_time = time.time() - tool_exec_start
+                        print(f"-> Executed [{tool_exec_time*1000:.1f}ms]")
                         messages.append({
                             "role": "tool",
                             "name": tool_name, 
@@ -504,8 +659,12 @@ while True:
                         })
                         
                 except Exception as e:
+                    tool_exec_time = time.time() - tool_exec_start
                     error_msg = f"Error executing {tool_name}: {str(e)}"
-                    safe_print(f"[Tool Error: {error_msg}]")
+                    print(f"-> ERROR: {error_msg} [{tool_exec_time*1000:.1f}ms]")
+            
+            total_tool_time = time.time() - tool_start_time
+            print(f"🔧 All tools completed in {total_tool_time*1000:.1f}ms")
         else:
             # No tool calls, just add the response
             messages.append({"role": "assistant", "content": output})
