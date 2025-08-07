@@ -934,9 +934,33 @@ while True:
                             if hasattr(story_response, 'message') and story_response.message.content:
                                 story_content = story_response.message.content.strip()
                                 messages.append({"role": "assistant", "content": story_content})
+                                
+                                # SMART RESET: Clear context after story generation
+                                print("\n🔄 Refreshing context for optimal performance...")
+                                
+                                # Extract current location from go tool result
+                                current_location = result.get("setting", "unknown location") if isinstance(result, dict) else "unknown location"
+                                
+                                # Preserve system message and add minimal state context
+                                original_system = messages[0]  # Preserve system message
+                                messages.clear()
+                                messages.append(original_system)
+                                
+                                # Add minimal context about current location
+                                location_context = f"You are currently at: {current_location}. Ready for your next adventure!"
+                                messages.append({"role": "assistant", "content": location_context})
+                                
+                                logger.debug(f"Context reset after story generation. Current location: {current_location}")
                             else:
                                 print(f"💬 Eldran: The path ahead is shrouded in mystery...")
                                 messages.append({"role": "assistant", "content": "The path ahead is shrouded in mystery..."})
+                        else:
+                            # SMART RESET: Reset after ALL other D&D tools (not just 'go')
+                            print("\n🔄 Refreshing context for optimal performance...")
+                            original_system = messages[0]  # Preserve system message
+                            messages.clear()
+                            messages.append(original_system)
+                            logger.debug(f"Context reset after {tool_name} tool execution")
                     
                     # Acknowledge native tools
                     elif tool_name in built_in_tools:
@@ -949,18 +973,67 @@ while True:
                             "content": f"Tool {tool_name} executed by oss-gpt"
                         })
                         
+                        # SMART RESET: Also reset after native tools (if they're D&D related)
+                        if tool_name not in ["search_web", "finance"]:  # Don't reset for oss-gpt's native tools
+                            print("\n🔄 Refreshing context for optimal performance...")
+                            original_system = messages[0]  # Preserve system message
+                            messages.clear()
+                            messages.append(original_system)
+                            logger.debug(f"Context reset after {tool_name} tool execution")
+                        
                 except Exception as e:
                     tool_exec_time = time.time() - tool_exec_start
                     error_msg = f"Error executing {tool_name}: {str(e)}"
-                    if use_tools:
-                        print(f"  ❌ {error_msg}")
+                    logger.debug(f"Tool execution failed: {error_msg}")
+                    
+                    # UNIVERSAL FALLBACK: Retry as narrative when tool fails
+                    print("\n💬 Eldran: ", end="", flush=True)
+                    fallback_response = client.fast_chat_streaming(
+                        messages[:-1] + [{"role": "user", "content": user_input}],  # Fresh request without tool message
+                        monitor=None,
+                        enable_tools=False  # Pure narrative mode
+                    )
+                    
+                    if hasattr(fallback_response, 'message') and fallback_response.message.content:
+                        fallback_content = fallback_response.message.content.strip()
+                        print()  # Add newline after fallback response
+                        messages.append({"role": "assistant", "content": fallback_content})
+                        logger.debug(f"Successful fallback to narrative for {tool_name}")
+                        
+                        # Reset context after fallback (like other tools)
+                        print("\n🔄 Refreshing context for optimal performance...")
+                        original_system = messages[0]
+                        messages.clear()
+                        messages.append(original_system)
+                    else:
+                        # If even fallback fails, use a generic response
+                        fallback_msg = "The situation unfolds in unexpected ways..."
+                        print(fallback_msg)
+                        messages.append({"role": "assistant", "content": fallback_msg})
         else:
             # No tool calls, just add the response
             if output:  # Only add non-empty responses
                 messages.append({"role": "assistant", "content": output})
             else:
-                # If we got an empty response, there might be a streaming issue
-                print("\n💬 Eldran: I'm having trouble understanding. Could you rephrase that?")
+                # UNIVERSAL FALLBACK: If empty response, retry as fresh narrative
+                logger.debug("Empty response received, attempting narrative fallback")
+                print("\n💬 Eldran: ", end="", flush=True)
+                
+                fallback_response = client.fast_chat_streaming(
+                    [messages[0]] + [{"role": "user", "content": user_input}],  # System + fresh user input
+                    monitor=None,
+                    enable_tools=False  # Pure narrative mode
+                )
+                
+                if hasattr(fallback_response, 'message') and fallback_response.message.content:
+                    fallback_content = fallback_response.message.content.strip()
+                    print()  # Add newline after response
+                    messages.append({"role": "assistant", "content": fallback_content})
+                else:
+                    # Last resort fallback
+                    fallback_msg = "The adventure continues in mysterious ways..."
+                    print(fallback_msg)
+                    messages.append({"role": "assistant", "content": fallback_msg})
             
         # Clean performance summary for tool requests only
         if use_tools and hasattr(performance_monitor, 'token_count') and performance_monitor.token_count > 0:
