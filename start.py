@@ -12,6 +12,14 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import threading
 from collections import deque
+import asyncio
+
+# Import our dual-mode tool system
+from dual_mode_tools import (
+    UnifiedToolManager, ToolType, ToolRequest, ToolResponse,
+    ToolClassifier, NativeToolHandler, CustomToolHandler,
+    DualModeResponseParser, ToolIntegration
+)
 
 # Performance environment variables for optimal Ollama performance
 os.environ["OLLAMA_FLASH_ATTENTION"] = "1"
@@ -373,9 +381,14 @@ built_in_tools = [
 custom_tools = list(tool_schemas.keys())
 all_tools = built_in_tools + custom_tools
 
-# 3. Convert custom tools to Ollama native format
+# 3. Create unified tool list using dual-mode system
 def create_ollama_tools():
-    """Convert our D&D tool schemas to Ollama native format"""
+    """Create unified tool list including both native and custom tools"""
+    return ToolIntegration.create_unified_tool_list(built_in_tools, tool_schemas)
+
+# Legacy function for backward compatibility
+def create_ollama_tools_legacy():
+    """Convert our D&D tool schemas to Ollama native format (legacy)"""
     ollama_tools = []
     for tool_name, schema in tool_schemas.items():
         tool_def = {
@@ -417,7 +430,7 @@ def create_ollama_tools():
 messages = [
     {
         "role": "system",
-        "content": "You are Eldran the Loremaster, a D&D assistant. Be concise, engaging, and use function calls for dice rolls and game mechanics. When you see a 'go' tool result, tell an immersive short adventure story based on the direction, setting, mood, and theme provided. Make the story vivid, engaging, and about 2-3 sentences long."
+        "content": "You are Eldran the Loremaster, a D&D assistant with access to both D&D mechanics tools and real-world information tools. Use D&D tools (roll_dice, attack, etc.) for game mechanics and dice rolls. Use search_web for current information like weather, news, or real-world facts. Use finance tools for market/economic data. Be concise, engaging, and choose the right tool for each task. When you see a 'go' tool result, tell an immersive short adventure story based on the direction, setting, mood, and theme provided. Make the story vivid, engaging, and about 2-3 sentences long."
     }
 ]
 
@@ -662,14 +675,29 @@ def execute_tool(tool_name, args):
     
     return {"error": f"Tool {tool_name} not implemented yet"}
 
-# Smart tool detection function
+# Initialize dual-mode tool manager (after tool_schemas and execute_tool are defined)
+unified_tool_manager = UnifiedToolManager(client.client, tool_schemas, execute_tool)
+
+# Smart tool detection function using dual-mode classification
 def needs_tools(user_input):
-    """Determine if request needs D&D tools based on content"""
+    """Determine if request needs any tools (native or custom) based on content"""
+    # Use our dual-mode classifier to determine if tools are needed
+    tool_type, suggested_tools, confidence = unified_tool_manager.classify_query(user_input)
+    
+    # Return True if any tools are suggested with reasonable confidence
+    if tool_type != ToolType.NONE and confidence > 0.5:
+        return True
+    
+    # Fallback: Check for common tool-related keywords
     tool_keywords = [
+        # D&D tools
         "roll", "dice", "d20", "d6", "d8", "d10", "d12", "attack", "save", 
         "saving", "throw", "spell", "monster", "initiative", "damage",
         "advantage", "disadvantage", "check", "ability", "go", "move",
-        "left", "right", "up", "down", "direction", "travel"
+        "left", "right", "up", "down", "direction", "travel",
+        # Native tools
+        "search", "web", "google", "find", "look up", "weather", "news", 
+        "current", "stock", "price", "market", "finance", "company"
     ]
     input_lower = user_input.lower()
     return any(keyword in input_lower for keyword in tool_keywords)
@@ -850,7 +878,7 @@ while True:
             
         output = response.message.content.strip() if response.message.content else ""
         
-        # Handle tool calls with clean output
+        # Handle tool calls with dual-mode system
         if hasattr(response.message, 'tool_calls') and response.message.tool_calls:
             # Add assistant message first
             messages.append({"role": "assistant", "content": output})
@@ -858,158 +886,176 @@ while True:
             if use_tools:
                 print(f"\n🎲 Tool Results:")
             
-            for i, tool_call in enumerate(response.message.tool_calls):
-                tool_name = tool_call.function.name
-                tool_exec_start = time.time()
+            # Use dual-mode tool manager to process the request
+            try:
+                tool_responses = asyncio.run(unified_tool_manager.process_request(user_input, response))
                 
-                try:
-                    # Handle arguments
-                    if isinstance(tool_call.function.arguments, dict):
-                        args = tool_call.function.arguments
-                    elif isinstance(tool_call.function.arguments, str):
-                        args = json.loads(tool_call.function.arguments)
-                    else:
-                        args = {}
-                    
-                    # Execute D&D tools
-                    if tool_name in tool_schemas:
-                        result = execute_tool(tool_name, args)
-                        tool_exec_time = time.time() - tool_exec_start
-                        
-                        description = result.get('description', str(result)) if isinstance(result, dict) else str(result)
-                        
-                        if use_tools:
-                            print(f"  🎲 {description}")
-                        
-                        messages.append({
-                            "role": "tool", 
-                            "name": tool_name,
-                            "content": json.dumps(result)
-                        })
-                        
-                        # For 'go' tool, trigger story generation
-                        if tool_name == "go":
-                            print(f"\n📖 Eldran tells the story of your journey...")
+                # Process each tool response
+                for tool_response in tool_responses:
+                    if tool_response.success:
+                        # Handle successful tool execution
+                        if tool_response.tool_type == ToolType.NATIVE:
+                            if use_tools:
+                                print(f"  ⚡ {tool_response.tool_name} executed ({tool_response.execution_time:.2f}s)")
                             
-                            # Create a story-specific monitor to handle proper display
-                            class StoryMonitor:
-                                def __init__(self):
-                                    self.story_started = False
-                                    self.spinner = Spinner("📖 Weaving your tale")
-                                    self.spinner.start()
-                                
-                                def start_timing(self):
-                                    pass
-                                
-                                def first_token_received(self):
-                                    if not self.story_started:
-                                        self.spinner.stop(clear_line=True)
-                                        # Small delay to ensure spinner is fully cleared
-                                        time.sleep(0.1)
-                                        print("💬 Eldran: ", end="", flush=True)
-                                        self.story_started = True
-                                
-                                def token_received(self, content):
-                                    if not self.story_started:
-                                        self.first_token_received()
-                                    print(content, end="", flush=True)
-                                
-                                def finish_timing(self):
-                                    if self.story_started:
-                                        print("\n")  # Add newline after story
-                                    return {}
+                            messages.append({
+                                "role": "tool",
+                                "name": tool_response.tool_name,
+                                "content": json.dumps(tool_response.result)
+                            })
                             
-                            story_monitor = StoryMonitor()
-                            
-                            story_response = client.fast_chat_streaming(
-                                messages, 
-                                monitor=story_monitor,  # Use story-specific monitor
-                                enable_tools=False  # No more tools for story
-                            )
-                            
-                            # Ensure spinner is stopped
-                            if story_monitor.spinner.running:
-                                story_monitor.spinner.stop(clear_line=True)
-                            
-                            if hasattr(story_response, 'message') and story_response.message.content:
-                                story_content = story_response.message.content.strip()
-                                messages.append({"role": "assistant", "content": story_content})
-                                
-                                # SMART RESET: Clear context after story generation
+                            # Don't reset context for native tools like search_web and finance
+                            if tool_response.tool_name not in ["search_web", "finance_price_history", "finance_company_financials"]:
                                 print("\n🔄 Refreshing context for optimal performance...")
-                                
-                                # Extract current location from go tool result
-                                current_location = result.get("setting", "unknown location") if isinstance(result, dict) else "unknown location"
-                                
-                                # Preserve system message and add minimal state context
-                                original_system = messages[0]  # Preserve system message
+                                original_system = messages[0]
                                 messages.clear()
                                 messages.append(original_system)
+                                logger.debug(f"Context reset after {tool_response.tool_name} tool execution")
+                        
+                        else:  # CUSTOM D&D tools
+                            result = tool_response.result
+                            description = result.get('description', str(result)) if isinstance(result, dict) else str(result)
+                            
+                            if use_tools:
+                                print(f"  🎲 {description}")
+                            
+                            messages.append({
+                                "role": "tool", 
+                                "name": tool_response.tool_name,
+                                "content": json.dumps(result)
+                            })
+                            
+                            # Special handling for 'go' tool
+                            if tool_response.tool_name == "go":
+                                print(f"\n📖 Eldran tells the story of your journey...")
                                 
-                                # Add minimal context about current location
-                                location_context = f"You are currently at: {current_location}. Ready for your next adventure!"
-                                messages.append({"role": "assistant", "content": location_context})
+                                # Create a story-specific monitor to handle proper display
+                                class StoryMonitor:
+                                    def __init__(self):
+                                        self.story_started = False
+                                        self.spinner = Spinner("📖 Weaving your tale")
+                                        self.spinner.start()
+                                    
+                                    def start_timing(self):
+                                        pass
+                                    
+                                    def first_token_received(self):
+                                        if not self.story_started:
+                                            self.spinner.stop(clear_line=True)
+                                            time.sleep(0.1)
+                                            print("💬 Eldran: ", end="", flush=True)
+                                            self.story_started = True
+                                    
+                                    def token_received(self, content):
+                                        if not self.story_started:
+                                            self.first_token_received()
+                                        print(content, end="", flush=True)
+                                    
+                                    def finish_timing(self):
+                                        if self.story_started:
+                                            print("\n")
+                                        return {}
                                 
-                                logger.debug(f"Context reset after story generation. Current location: {current_location}")
+                                story_monitor = StoryMonitor()
+                                
+                                story_response = client.fast_chat_streaming(
+                                    messages, 
+                                    monitor=story_monitor,
+                                    enable_tools=False
+                                )
+                                
+                                if story_monitor.spinner.running:
+                                    story_monitor.spinner.stop(clear_line=True)
+                                
+                                if hasattr(story_response, 'message') and story_response.message.content:
+                                    story_content = story_response.message.content.strip()
+                                    messages.append({"role": "assistant", "content": story_content})
+                                    
+                                    # SMART RESET: Clear context after story generation
+                                    print("\n🔄 Refreshing context for optimal performance...")
+                                    
+                                    current_location = result.get("setting", "unknown location") if isinstance(result, dict) else "unknown location"
+                                    original_system = messages[0]
+                                    messages.clear()
+                                    messages.append(original_system)
+                                    
+                                    location_context = f"You are currently at: {current_location}. Ready for your next adventure!"
+                                    messages.append({"role": "assistant", "content": location_context})
+                                    
+                                    logger.debug(f"Context reset after story generation. Current location: {current_location}")
+                                else:
+                                    print(f"💬 Eldran: The path ahead is shrouded in mystery...")
+                                    messages.append({"role": "assistant", "content": "The path ahead is shrouded in mystery..."})
                             else:
-                                print(f"💬 Eldran: The path ahead is shrouded in mystery...")
-                                messages.append({"role": "assistant", "content": "The path ahead is shrouded in mystery..."})
-                        else:
-                            # SMART RESET: Reset after ALL other D&D tools (not just 'go')
-                            print("\n🔄 Refreshing context for optimal performance...")
-                            original_system = messages[0]  # Preserve system message
-                            messages.clear()
-                            messages.append(original_system)
-                            logger.debug(f"Context reset after {tool_name} tool execution")
+                                # SMART RESET: Reset after other D&D tools
+                                print("\n🔄 Refreshing context for optimal performance...")
+                                original_system = messages[0]
+                                messages.clear()
+                                messages.append(original_system)
+                                logger.debug(f"Context reset after {tool_response.tool_name} tool execution")
                     
-                    # Acknowledge native tools
-                    elif tool_name in built_in_tools:
-                        tool_exec_time = time.time() - tool_exec_start
-                        if use_tools:
-                            print(f"  ⚡ {tool_name} executed")
-                        messages.append({
-                            "role": "tool",
-                            "name": tool_name, 
-                            "content": f"Tool {tool_name} executed by oss-gpt"
-                        })
-                        
-                        # SMART RESET: Also reset after native tools (if they're D&D related)
-                        if tool_name not in ["search_web", "finance"]:  # Don't reset for oss-gpt's native tools
-                            print("\n🔄 Refreshing context for optimal performance...")
-                            original_system = messages[0]  # Preserve system message
-                            messages.clear()
-                            messages.append(original_system)
-                            logger.debug(f"Context reset after {tool_name} tool execution")
-                        
-                except Exception as e:
-                    tool_exec_time = time.time() - tool_exec_start
-                    error_msg = f"Error executing {tool_name}: {str(e)}"
-                    logger.debug(f"Tool execution failed: {error_msg}")
-                    
-                    # UNIVERSAL FALLBACK: Retry as narrative when tool fails
-                    print("\n💬 Eldran: ", end="", flush=True)
-                    fallback_response = client.fast_chat_streaming(
-                        messages[:-1] + [{"role": "user", "content": user_input}],  # Fresh request without tool message
-                        monitor=None,
-                        enable_tools=False  # Pure narrative mode
-                    )
-                    
-                    if hasattr(fallback_response, 'message') and fallback_response.message.content:
-                        fallback_content = fallback_response.message.content.strip()
-                        print()  # Add newline after fallback response
-                        messages.append({"role": "assistant", "content": fallback_content})
-                        logger.debug(f"Successful fallback to narrative for {tool_name}")
-                        
-                        # Reset context after fallback (like other tools)
-                        print("\n🔄 Refreshing context for optimal performance...")
-                        original_system = messages[0]
-                        messages.clear()
-                        messages.append(original_system)
                     else:
-                        # If even fallback fails, use a generic response
-                        fallback_msg = "The situation unfolds in unexpected ways..."
-                        print(fallback_msg)
-                        messages.append({"role": "assistant", "content": fallback_msg})
+                        # Handle tool execution failure
+                        error_msg = f"Error executing {tool_response.tool_name}: {tool_response.error_message}"
+                        logger.debug(f"Tool execution failed: {error_msg}")
+                        
+                        # UNIVERSAL FALLBACK: Retry as narrative when tool fails
+                        print("\n💬 Eldran: ", end="", flush=True)
+                        fallback_response = client.fast_chat_streaming(
+                            messages[:-1] + [{"role": "user", "content": user_input}],
+                            monitor=None,
+                            enable_tools=False
+                        )
+                        
+                        if hasattr(fallback_response, 'message') and fallback_response.message.content:
+                            fallback_content = fallback_response.message.content.strip()
+                            print()
+                            messages.append({"role": "assistant", "content": fallback_content})
+                            logger.debug(f"Successful fallback to narrative for {tool_response.tool_name}")
+                            
+                            print("\n🔄 Refreshing context for optimal performance...")
+                            original_system = messages[0]
+                            messages.clear()
+                            messages.append(original_system)
+                        else:
+                            fallback_msg = "The situation unfolds in unexpected ways..."
+                            print(fallback_msg)
+                            messages.append({"role": "assistant", "content": fallback_msg})
+                
+                # Show tool usage statistics periodically
+                if len(tool_responses) > 0 and unified_tool_manager.stats["total_requests"] % 10 == 0:
+                    stats = unified_tool_manager.get_statistics()
+                    logger.debug(f"Tool stats: Native={stats['native_tools_executed']}, Custom={stats['custom_tools_executed']}, Mixed={stats['mixed_requests']}")
+                    
+            except Exception as e:
+                logger.error(f"Error in dual-mode tool processing: {e}")
+                # Fallback to legacy tool handling
+                print(f"\n⚠️ Falling back to legacy tool handling...")
+                
+                # Legacy fallback code here (simplified)
+                for tool_call in response.message.tool_calls:
+                    tool_name = tool_call.function.name
+                    try:
+                        if isinstance(tool_call.function.arguments, dict):
+                            args = tool_call.function.arguments
+                        elif isinstance(tool_call.function.arguments, str):
+                            args = json.loads(tool_call.function.arguments)
+                        else:
+                            args = {}
+                        
+                        if tool_name in tool_schemas:
+                            result = execute_tool(tool_name, args)
+                            description = result.get('description', str(result)) if isinstance(result, dict) else str(result)
+                            if use_tools:
+                                print(f"  🎲 {description}")
+                            messages.append({"role": "tool", "name": tool_name, "content": json.dumps(result)})
+                        elif tool_name in built_in_tools:
+                            if use_tools:
+                                print(f"  ⚡ {tool_name} executed")
+                            messages.append({"role": "tool", "name": tool_name, "content": f"Tool {tool_name} executed by oss-gpt"})
+                    except Exception as inner_e:
+                        logger.error(f"Legacy fallback also failed for {tool_name}: {inner_e}")
+                        print(f"  ❌ Tool {tool_name} failed: {inner_e}")
         else:
             # No tool calls, just add the response
             if output:  # Only add non-empty responses
