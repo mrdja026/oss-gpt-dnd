@@ -174,8 +174,8 @@ class PerformanceOptimizedClient:
                 print(f"❌ Error: {str(e)}")
             return {"error": str(e)}
     
-    def fast_chat_streaming(self, messages, monitor=None):
-        """Streaming chat with real-time performance monitoring"""
+    def fast_chat_streaming(self, messages, monitor=None, enable_tools=True):
+        """Streaming chat with readable output and optional tool support"""
         try:
             if monitor:
                 monitor.start_timing()
@@ -183,50 +183,66 @@ class PerformanceOptimizedClient:
             response_content = ""
             first_token = True
             tool_calls = []
+            readable_streamer = ReadableStreamer()
             
             # Use only recent context to reduce processing time
             recent_messages = messages[-5:] if len(messages) > 5 else messages
             
             if monitor:
-                print(f"📋 Context: {len(recent_messages)} messages | Model: {self.model_name}")
+                tool_status = "enabled" if enable_tools else "disabled"
+                print(f"📋 Context: {len(recent_messages)} messages | Tools: {tool_status}")
             
-            for chunk in self.client.chat(
-                model=self.model_name,
-                messages=recent_messages,
-                stream=True,
-                options={
-                    "num_ctx": 8192,
-                    "temperature": 0.7,
-                    "num_predict": 256,
-                    "top_p": 0.9,
-                    "keep_alive": -1,
-                    "stop": ["\n\n\n"],
-                    "repeat_penalty": 1.1
-                }
-            ):
-                # Debug: Print chunk structure to understand what we're getting
-                if monitor and first_token:
-                    print(f"\n🔍 Debug - Chunk type: {type(chunk)}, has message: {hasattr(chunk, 'message')}")
-                    if hasattr(chunk, 'message') and chunk.message:
-                        print(f"🔍 Message content: '{chunk.message.content}', has tool_calls: {hasattr(chunk.message, 'tool_calls')}")
-                
+            # Optimized options based on tool usage
+            chat_options = {
+                "num_ctx": 6144 if enable_tools else 4096,  # Smaller context for text-only
+                "temperature": 0.8,
+                "num_predict": 200 if enable_tools else 150,  # Shorter for faster responses
+                "top_p": 0.85,
+                "keep_alive": -1,
+                "repeat_penalty": 1.05,  # Lighter penalty for speed
+            }
+            
+            # Only add tools if needed
+            chat_kwargs = {
+                "model": self.model_name,
+                "messages": recent_messages,
+                "stream": True,
+                "options": chat_options
+            }
+            
+            if enable_tools:
+                chat_kwargs["tools"] = create_ollama_tools()
+            
+            for chunk in self.client.chat(**chat_kwargs):
                 if hasattr(chunk, 'message') and chunk.message:
                     if hasattr(chunk.message, 'content') and chunk.message.content:
                         content = chunk.message.content
+                        
                         if first_token and monitor:
                             monitor.first_token_received()
                             first_token = False
                         
-                        if monitor:
-                            monitor.token_received(content)
-                        else:
-                            print(content, end="", flush=True)
+                        # Use readable streaming for better output
+                        readable_output = readable_streamer.add_content(content)
+                        if readable_output:
+                            if monitor:
+                                monitor.token_received(readable_output)
+                            else:
+                                print(readable_output, end="", flush=True)
                         
                         response_content += content
                     
-                    # Check for tool calls
-                    if hasattr(chunk.message, 'tool_calls') and chunk.message.tool_calls:
+                    # Check for tool calls (only if tools enabled)
+                    if enable_tools and hasattr(chunk.message, 'tool_calls') and chunk.message.tool_calls:
                         tool_calls.extend(chunk.message.tool_calls)
+            
+            # Flush any remaining buffered content
+            remaining = readable_streamer.flush_remaining()
+            if remaining:
+                if monitor:
+                    monitor.token_received(remaining)
+                else:
+                    print(remaining, end="", flush=True)
             
             # Create a response object that mimics the non-streaming response
             class MockMessage:
@@ -530,6 +546,48 @@ def execute_tool(tool_name, args):
     
     return {"error": f"Tool {tool_name} not implemented yet"}
 
+# Smart tool detection function
+def needs_tools(user_input):
+    """Determine if request needs D&D tools based on content"""
+    tool_keywords = [
+        "roll", "dice", "d20", "d6", "d8", "d10", "d12", "attack", "save", 
+        "saving", "throw", "spell", "monster", "initiative", "damage",
+        "advantage", "disadvantage", "check", "ability"
+    ]
+    input_lower = user_input.lower()
+    return any(keyword in input_lower for keyword in tool_keywords)
+
+# Text buffering for readable streaming
+class ReadableStreamer:
+    def __init__(self):
+        self.buffer = ""
+        self.last_flush = time.time()
+        
+    def add_content(self, content):
+        """Add content and return what should be displayed now"""
+        self.buffer += content
+        
+        # Flush on sentence endings or every 0.1 seconds
+        current_time = time.time()
+        should_flush = (
+            content.endswith(('.', '!', '?', '\n')) or
+            content.endswith(' ') and len(self.buffer) > 15 or
+            current_time - self.last_flush > 0.1
+        )
+        
+        if should_flush:
+            output = self.buffer
+            self.buffer = ""
+            self.last_flush = current_time
+            return output
+        return ""
+    
+    def flush_remaining(self):
+        """Get any remaining buffered content"""
+        output = self.buffer
+        self.buffer = ""
+        return output
+
 # Memory management functions
 def cleanup_memory():
     """Periodic memory cleanup for optimal performance"""
@@ -547,9 +605,9 @@ def manage_conversation_memory(messages, max_history=6):
 # Initialize performance monitor
 performance_monitor = PerformanceMonitor()
 
-print("🎲 Optimized D&D Assistant Ready! Type 'exit' to quit.")
-print("💡 Features: Real-time streaming, performance monitoring, tool execution timing")
-print("📊 Performance metrics will be displayed after each response.\n")
+print("🎲 Ultra-Fast D&D Assistant Ready! Type 'exit' to quit.")
+print("⚡ Features: Smart tool detection, readable streaming, optimized performance")
+print("💡 D&D commands (roll, dice, attack, etc.) get full metrics. Stories stream naturally.\n")
 logger.info("Optimized session started.")
 
 while True:
@@ -594,12 +652,21 @@ while True:
     messages = manage_conversation_memory(messages)
 
     try:
-        # Show request processing status
-        print(f"🎲 Processing: \"{user_input}\"")
+        # Determine if tools are needed for this request
+        use_tools = needs_tools(user_input)
         
-        # Use streaming with performance monitoring
+        if use_tools:
+            print(f"🎲 Processing D&D request: \"{user_input}\"")
+        else:
+            print(f"💬 Eldran: ", end="", flush=True)
+        
+        # Use streaming with smart tool detection
         tool_start_time = time.time()
-        response = client.fast_chat_streaming(messages, monitor=performance_monitor)
+        response = client.fast_chat_streaming(
+            messages, 
+            monitor=performance_monitor if use_tools else None, 
+            enable_tools=use_tools
+        )
 
         # Handle optimized response
         if hasattr(response, 'get') and response.get('error'):
@@ -611,13 +678,13 @@ while True:
             
         output = response.message.content.strip()
         
-        # Check for tool calls and measure tool execution time
+        # Handle tool calls with clean output
         if hasattr(response.message, 'tool_calls') and response.message.tool_calls:
             # Add assistant message first
             messages.append({"role": "assistant", "content": output})
             
-            # Process tool calls with detailed timing
-            print(f"\n🔧 Executing {len(response.message.tool_calls)} tool call(s)...")
+            if use_tools:
+                print(f"\n🎲 Tool Results:")
             
             for i, tool_call in enumerate(response.message.tool_calls):
                 tool_name = tool_call.function.name
@@ -632,15 +699,15 @@ while True:
                     else:
                         args = {}
                     
-                    print(f"  ⚙️  Tool {i+1}: {tool_name}({', '.join(f'{k}={v}' for k, v in args.items())})", end=" ")
-                    
                     # Execute D&D tools
                     if tool_name in tool_schemas:
                         result = execute_tool(tool_name, args)
                         tool_exec_time = time.time() - tool_exec_start
                         
                         description = result.get('description', str(result)) if isinstance(result, dict) else str(result)
-                        print(f"-> {description} [{tool_exec_time*1000:.1f}ms]")
+                        
+                        if use_tools:
+                            print(f"  🎲 {description}")
                         
                         messages.append({
                             "role": "tool", 
@@ -651,7 +718,8 @@ while True:
                     # Acknowledge native tools
                     elif tool_name in built_in_tools:
                         tool_exec_time = time.time() - tool_exec_start
-                        print(f"-> Executed [{tool_exec_time*1000:.1f}ms]")
+                        if use_tools:
+                            print(f"  ⚡ {tool_name} executed")
                         messages.append({
                             "role": "tool",
                             "name": tool_name, 
@@ -661,13 +729,15 @@ while True:
                 except Exception as e:
                     tool_exec_time = time.time() - tool_exec_start
                     error_msg = f"Error executing {tool_name}: {str(e)}"
-                    print(f"-> ERROR: {error_msg} [{tool_exec_time*1000:.1f}ms]")
-            
-            total_tool_time = time.time() - tool_start_time
-            print(f"🔧 All tools completed in {total_tool_time*1000:.1f}ms")
+                    if use_tools:
+                        print(f"  ❌ {error_msg}")
         else:
             # No tool calls, just add the response
             messages.append({"role": "assistant", "content": output})
+            
+        # Clean performance summary for tool requests only
+        if use_tools and hasattr(performance_monitor, 'token_count') and performance_monitor.token_count > 0:
+            print()  # Add newline for separation
         
         # Periodic memory cleanup for performance
         if len(messages) % 10 == 0:
