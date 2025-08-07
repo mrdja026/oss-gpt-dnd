@@ -62,10 +62,47 @@ def safe_print(text, prefix="", end="\n", flush=False):
     else:
         print(f"{prefix}{text}", end=end, flush=flush)
 
+# Animated spinner class for showing model thinking
+class Spinner:
+    def __init__(self, message="🤔 Thinking", chars="⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"):
+        self.message = message
+        self.chars = chars
+        self.running = False
+        self.thread = None
+        self._stop_event = threading.Event()
+        
+    def _animate(self):
+        """Animation loop running in separate thread"""
+        i = 0
+        while not self._stop_event.is_set():
+            char = self.chars[i % len(self.chars)]
+            print(f"\r{self.message} {char}", end="", flush=True)
+            time.sleep(0.1)
+            i += 1
+    
+    def start(self):
+        """Start the spinner animation"""
+        if not self.running:
+            self.running = True
+            self._stop_event.clear()
+            self.thread = threading.Thread(target=self._animate, daemon=True)
+            self.thread.start()
+    
+    def stop(self, clear_line=True):
+        """Stop the spinner animation"""
+        if self.running:
+            self.running = False
+            self._stop_event.set()
+            if self.thread:
+                self.thread.join(timeout=0.2)
+            if clear_line:
+                print("\r" + " " * (len(self.message) + 10) + "\r", end="", flush=True)
+
 # Performance monitoring and streaming class
 class PerformanceMonitor:
     def __init__(self):
         self.reset_metrics()
+        self.spinner = Spinner("🤔 Thinking")
         
     def reset_metrics(self):
         self.start_time = None
@@ -78,13 +115,14 @@ class PerformanceMonitor:
     def start_timing(self):
         self.reset_metrics()
         self.start_time = time.time()
-        print("🔄 Processing request...", flush=True)
+        self.spinner.start()
         
     def first_token_received(self):
         if self.first_token_time is None:
+            self.spinner.stop(clear_line=True)
             self.first_token_time = time.time()
             ttft = self.first_token_time - self.start_time
-            print(f"\n⚡ First token in {ttft:.2f}s | Streaming:", end=" ", flush=True)
+            print(f"⚡ First token in {ttft:.2f}s | Streaming: ", end="", flush=True)
     
     def token_received(self, content):
         current_time = time.time()
@@ -105,6 +143,9 @@ class PerformanceMonitor:
         print(content, end="", flush=True)
     
     def finish_timing(self):
+        # Ensure spinner is stopped in case of errors
+        self.spinner.stop(clear_line=True)
+        
         end_time = time.time()
         total_time = end_time - self.start_time
         
@@ -171,6 +212,7 @@ class PerformanceOptimizedClient:
             )
         except Exception as e:
             if monitor:
+                monitor.spinner.stop(clear_line=True)
                 print(f"❌ Error: {str(e)}")
             return {"error": str(e)}
     
@@ -261,6 +303,7 @@ class PerformanceOptimizedClient:
             
         except Exception as e:
             if monitor:
+                monitor.spinner.stop(clear_line=True)
                 print(f"\n❌ Streaming error: {str(e)}")
             return {"error": str(e)}
 
@@ -311,6 +354,12 @@ tool_schemas = {
         "required": ["monster"],
         "optional": ["challenge_rating"],
         "example": {"tool": "get_monster_stats", "args": {"monster": "goblin", "challenge_rating": 1}}
+    },
+    "go": {
+        "description": "Move in a direction and experience a short adventure story",
+        "required": ["direction"],
+        "optional": [],
+        "example": {"tool": "go", "args": {"direction": "north"}}
     }
 }
 
@@ -355,6 +404,10 @@ def create_ollama_tools():
                 "damage_die": {"type": "string", "description": "Damage dice (e.g., 1d8+3)", "default": "1d6"},
                 "advantage": {"type": "boolean", "description": "Roll with advantage", "default": False}
             }
+        elif tool_name == "go":
+            tool_def["function"]["parameters"]["properties"] = {
+                "direction": {"type": "string", "description": "Direction to move", "enum": ["left", "right", "up", "down", "north", "south", "east", "west"]}
+            }
         # Add other tools similarly...
         
         ollama_tools.append(tool_def)
@@ -364,7 +417,7 @@ def create_ollama_tools():
 messages = [
     {
         "role": "system",
-        "content": "You are Eldran the Loremaster, a D&D assistant. Be concise, engaging, and use function calls for dice rolls and game mechanics."
+        "content": "You are Eldran the Loremaster, a D&D assistant. Be concise, engaging, and use function calls for dice rolls and game mechanics. When you see a 'go' tool result, tell an immersive short adventure story based on the direction, setting, mood, and theme provided. Make the story vivid, engaging, and about 2-3 sentences long."
     }
 ]
 
@@ -544,6 +597,69 @@ def execute_tool(tool_name, args):
         
         return stats
     
+    elif tool_name == "go":
+        direction = args.get("direction", "forward").lower()
+        
+        # Generate story context hints for the LLM to use
+        def get_story_context(direction):
+            """Generate story context hints for LLM story generation"""
+            contexts = {
+                "left": {
+                    "settings": ["shadowy corridor with ancient runes", "moonlit grove with silver trees", "misty cavern with crystals", "forgotten temple ruins", "dark forest path"],
+                    "mood": "mysterious",
+                    "themes": ["ancient magic", "hidden secrets", "forgotten lore", "mysterious whispers"]
+                },
+                "right": {
+                    "settings": ["sun-dappled meadow", "stone bridge over brook", "peaceful garden", "welcoming village", "flower-lined pathway"],
+                    "mood": "peaceful",
+                    "themes": ["tranquility", "warm welcome", "natural beauty", "safe haven"]
+                },
+                "up": {
+                    "settings": ["winding mountain trail", "tower's upper chamber", "tree canopy", "cliff overlook", "floating platform"],
+                    "mood": "elevated",
+                    "themes": ["breathtaking views", "celestial knowledge", "soaring heights", "elevated perspective"]
+                },
+                "down": {
+                    "settings": ["underground library", "natural hot springs", "dwarven hall", "crystal cave", "subterranean chamber"],
+                    "mood": "deep",
+                    "themes": ["ancient knowledge", "hidden treasures", "earth's mysteries", "forgotten civilizations"]
+                },
+                "north": {
+                    "settings": ["frozen tundra with aurora lights", "ancient stone circle", "windswept mountain peak", "icy cavern entrance", "snow-covered forest"],
+                    "mood": "cold",
+                    "themes": ["harsh wilderness", "ancient power", "elemental forces", "survival challenges"]
+                },
+                "south": {
+                    "settings": ["warm desert oasis", "tropical jungle clearing", "sun-baked canyon", "volcanic hot springs", "sandy beach cove"],
+                    "mood": "warm",
+                    "themes": ["blazing heat", "exotic creatures", "hidden treasures", "lush abundance"]
+                },
+                "east": {
+                    "settings": ["sunrise temple", "eastern watchtower", "dawn-lit meadow", "oriental palace gardens", "monastery on hilltop"],
+                    "mood": "enlightening",
+                    "themes": ["new beginnings", "wisdom", "spiritual awakening", "ancient traditions"]
+                },
+                "west": {
+                    "settings": ["sunset cliffs", "western frontier town", "twilight forest", "abandoned mining camp", "windmill on prairie"],
+                    "mood": "nostalgic",
+                    "themes": ["endings and reflections", "frontier spirit", "forgotten memories", "wild independence"]
+                }
+            }
+            return contexts.get(direction, contexts["left"])
+        
+        context = get_story_context(direction)
+        setting = random.choice(context["settings"])
+        theme = random.choice(context["themes"])
+        
+        return {
+            "direction": direction,
+            "setting": setting,
+            "mood": context["mood"],
+            "theme": theme,
+            "description": f"You decide to go {direction}. The path leads to {setting}.",
+            "story_prompt": f"Generate a short adventure story about going {direction} to {setting} with themes of {theme} and a {context['mood']} mood."
+        }
+    
     return {"error": f"Tool {tool_name} not implemented yet"}
 
 # Smart tool detection function
@@ -552,7 +668,8 @@ def needs_tools(user_input):
     tool_keywords = [
         "roll", "dice", "d20", "d6", "d8", "d10", "d12", "attack", "save", 
         "saving", "throw", "spell", "monster", "initiative", "damage",
-        "advantage", "disadvantage", "check", "ability"
+        "advantage", "disadvantage", "check", "ability", "go", "move",
+        "left", "right", "up", "down", "direction", "travel"
     ]
     input_lower = user_input.lower()
     return any(keyword in input_lower for keyword in tool_keywords)
@@ -593,7 +710,7 @@ def cleanup_memory():
     """Periodic memory cleanup for optimal performance"""
     gc.collect()
 
-def manage_conversation_memory(messages, max_history=6):
+def manage_conversation_memory(messages, max_history=10):
     """Keep only recent conversation to reduce context processing"""
     if len(messages) > max_history:
         # Keep system message + recent exchanges  
@@ -643,6 +760,9 @@ while True:
         print("\nD&D Custom tools:")
         for tool_name, schema in tool_schemas.items():
             print(f" - {tool_name}: {schema['description']}")
+            if tool_name == "go":
+                print(f"   Directions: left, right, up, down")
+                print(f"   Note: Each direction tells a unique adventure story!")
             print(f"   Example: {json.dumps(schema['example'])}")
         continue
 
@@ -650,24 +770,71 @@ while True:
     
     # Apply memory management
     messages = manage_conversation_memory(messages)
+    
+    # Debug: Print message count and last few messages for troubleshooting
+    if len(messages) > 3:
+        logger.debug(f"Message context: {len(messages)} messages, last 2: {[msg.get('role', 'unknown') for msg in messages[-2:]]}")
 
     try:
         # Determine if tools are needed for this request
         use_tools = needs_tools(user_input)
         
+        # Create a simple spinner for text-only mode
+        text_spinner = None
+        
         if use_tools:
             print(f"🎲 Processing D&D request: \"{user_input}\"")
         else:
-            print(f"💬 Eldran: ", end="", flush=True)
+            text_spinner = Spinner("💬 Eldran is thinking")
+            text_spinner.start()
         
         # Use streaming with smart tool detection
         tool_start_time = time.time()
+        
+        # Create a simple monitor for non-tool mode to control spinner timing
+        simple_monitor = None
+        if not use_tools and text_spinner:
+            class SimpleMonitor:
+                def __init__(self, spinner):
+                    self.spinner = spinner
+                    self.first_token_received_flag = False
+                    self.has_output = False
+                
+                def start_timing(self):
+                    # Simple monitor doesn't need timing, but method is expected
+                    pass
+                
+                def first_token_received(self):
+                    if not self.first_token_received_flag:
+                        self.spinner.stop(clear_line=True)
+                        print("💬 Eldran: ", end="", flush=True)
+                        self.first_token_received_flag = True
+                        self.has_output = True
+                
+                def token_received(self, content):
+                    if not self.first_token_received_flag:
+                        self.first_token_received()
+                    print(content, end="", flush=True)
+                    self.has_output = True
+                
+                def finish_timing(self):
+                    if self.has_output:
+                        print()  # Add newline after response
+                    return {}
+            
+            simple_monitor = SimpleMonitor(text_spinner)
+        
         response = client.fast_chat_streaming(
             messages, 
-            monitor=performance_monitor if use_tools else None, 
+            monitor=performance_monitor if use_tools else simple_monitor, 
             enable_tools=use_tools
         )
 
+        # Stop text spinner if it was running (fallback)
+        if text_spinner and text_spinner.running:
+            text_spinner.stop(clear_line=True)
+            print("💬 Eldran: ", end="", flush=True)
+        
         # Handle optimized response
         if hasattr(response, 'get') and response.get('error'):
             safe_print(f"\n❌ Error: {response['error']}")
@@ -675,8 +842,13 @@ while True:
         elif isinstance(response, dict) and "error" in response:
             safe_print(f"\n❌ Error: {response['error']}")
             continue
+        
+        # Ensure we have a valid response with content
+        if not hasattr(response, 'message') or not response.message:
+            safe_print(f"\n❌ Invalid response format")
+            continue
             
-        output = response.message.content.strip()
+        output = response.message.content.strip() if response.message.content else ""
         
         # Handle tool calls with clean output
         if hasattr(response.message, 'tool_calls') and response.message.tool_calls:
@@ -714,6 +886,57 @@ while True:
                             "name": tool_name,
                             "content": json.dumps(result)
                         })
+                        
+                        # For 'go' tool, trigger story generation
+                        if tool_name == "go":
+                            print(f"\n📖 Eldran tells the story of your journey...")
+                            
+                            # Create a story-specific monitor to handle proper display
+                            class StoryMonitor:
+                                def __init__(self):
+                                    self.story_started = False
+                                    self.spinner = Spinner("📖 Weaving your tale")
+                                    self.spinner.start()
+                                
+                                def start_timing(self):
+                                    pass
+                                
+                                def first_token_received(self):
+                                    if not self.story_started:
+                                        self.spinner.stop(clear_line=True)
+                                        # Small delay to ensure spinner is fully cleared
+                                        time.sleep(0.1)
+                                        print("💬 Eldran: ", end="", flush=True)
+                                        self.story_started = True
+                                
+                                def token_received(self, content):
+                                    if not self.story_started:
+                                        self.first_token_received()
+                                    print(content, end="", flush=True)
+                                
+                                def finish_timing(self):
+                                    if self.story_started:
+                                        print("\n")  # Add newline after story
+                                    return {}
+                            
+                            story_monitor = StoryMonitor()
+                            
+                            story_response = client.fast_chat_streaming(
+                                messages, 
+                                monitor=story_monitor,  # Use story-specific monitor
+                                enable_tools=False  # No more tools for story
+                            )
+                            
+                            # Ensure spinner is stopped
+                            if story_monitor.spinner.running:
+                                story_monitor.spinner.stop(clear_line=True)
+                            
+                            if hasattr(story_response, 'message') and story_response.message.content:
+                                story_content = story_response.message.content.strip()
+                                messages.append({"role": "assistant", "content": story_content})
+                            else:
+                                print(f"💬 Eldran: The path ahead is shrouded in mystery...")
+                                messages.append({"role": "assistant", "content": "The path ahead is shrouded in mystery..."})
                     
                     # Acknowledge native tools
                     elif tool_name in built_in_tools:
@@ -733,7 +956,11 @@ while True:
                         print(f"  ❌ {error_msg}")
         else:
             # No tool calls, just add the response
-            messages.append({"role": "assistant", "content": output})
+            if output:  # Only add non-empty responses
+                messages.append({"role": "assistant", "content": output})
+            else:
+                # If we got an empty response, there might be a streaming issue
+                print("\n💬 Eldran: I'm having trouble understanding. Could you rephrase that?")
             
         # Clean performance summary for tool requests only
         if use_tools and hasattr(performance_monitor, 'token_count') and performance_monitor.token_count > 0:
@@ -744,8 +971,16 @@ while True:
             cleanup_memory()
 
     except KeyboardInterrupt:
+        # Stop any running spinners
+        if 'text_spinner' in locals() and text_spinner:
+            text_spinner.stop(clear_line=True)
+        performance_monitor.spinner.stop(clear_line=True)
         print("\n👋 Goodbye!")
         break
     except Exception as e:
+        # Stop any running spinners on error
+        if 'text_spinner' in locals() and text_spinner:
+            text_spinner.stop(clear_line=True)
+        performance_monitor.spinner.stop(clear_line=True)
         print(f"An error occurred: {e}")
         continue
