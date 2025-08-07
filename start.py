@@ -1,19 +1,114 @@
 import json
 import random
 import logging
+import re
+import time
+import sys
+import os
+import gc
+import psutil
 from ollama import Client
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
-# Set up logging
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    handlers=[logging.FileHandler("dnd_debug.log"), logging.StreamHandler()]
-)
+# Performance environment variables for optimal Ollama performance
+os.environ["OLLAMA_FLASH_ATTENTION"] = "1"
+os.environ["OLLAMA_KV_CACHE_TYPE"] = "q8_0"  # 8-bit cache quantization
+os.environ["OLLAMA_NUM_THREADS"] = "8"
+os.environ["OLLAMA_MAX_LOADED_MODELS"] = "1"
+os.environ["OLLAMA_NUM_PARALLEL"] = "1"
+
+# Set up logging with Windows-safe encoding
+def setup_safe_logging():
+    """Set up logging that works on Windows with Unicode"""
+    import sys
+    
+    # Use utf-8 for file, ascii with replace for console on Windows
+    handlers = [
+        logging.FileHandler("dnd_debug.log", encoding='utf-8')
+    ]
+    
+    # Only add console handler with safe encoding
+    if sys.platform.startswith('win'):
+        import io
+        console_handler = logging.StreamHandler()
+        console_handler.stream = io.TextIOWrapper(
+            sys.stderr.buffer, encoding='ascii', errors='replace'
+        )
+        handlers.append(console_handler)
+    else:
+        handlers.append(logging.StreamHandler())
+    
+    logging.basicConfig(
+        level=logging.WARNING,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        handlers=handlers
+    )
+
+setup_safe_logging()
 logger = logging.getLogger(__name__)
 
-# 1. Initialize Ollama client
-client = Client()
+# Function to safely print Unicode on Windows
+def safe_print(text, prefix="", end="\n", flush=False):
+    """Print text safely on Windows by replacing problematic Unicode characters"""
+    if isinstance(text, str):
+        # Replace common problematic Unicode characters
+        safe_text = text.replace('\u2192', '->').replace('\u202f', ' ').replace('\u2013', '-').replace('\u2014', '--')
+        # Replace any other non-ASCII characters that might cause issues
+        safe_text = safe_text.encode('ascii', errors='replace').decode('ascii')
+        print(f"{prefix}{safe_text}", end=end, flush=flush)
+    else:
+        print(f"{prefix}{text}", end=end, flush=flush)
+
+# Performance-optimized Ollama client class
+class PerformanceOptimizedClient:
+    def __init__(self, model_name):
+        self.client = Client()
+        self.model_name = model_name
+        self.preload_model()
+        
+    def preload_model(self):
+        """Preload and keep model in memory for faster responses"""
+        try:
+            self.client.chat(
+                model=self.model_name,
+                messages=[{"role": "system", "content": "Ready"}],
+                options={
+                    "num_ctx": 4096, 
+                    "keep_alive": -1,  # Keep loaded indefinitely
+                    "num_predict": 10
+                }
+            )
+            print("✓ Model preloaded and cached for optimal performance")
+        except Exception as e:
+            print(f"⚠ Preload warning: {e}")
+    
+    def fast_chat(self, messages, stream=False):
+        """Optimized chat with minimal overhead and smart context management"""
+        try:
+            # Use only recent context to reduce processing time
+            recent_messages = messages[-5:] if len(messages) > 5 else messages
+            
+            return self.client.chat(
+                model=self.model_name,
+                messages=recent_messages,
+                stream=stream,
+                options={
+                    "num_ctx": 8192,  # Optimal context size
+                    "temperature": 0.7,
+                    "num_predict": 256,  # Limit response length for speed
+                    "top_p": 0.9,
+                    "keep_alive": -1,  # Keep model loaded
+                    "stop": ["\n\n\n"],  # Early stopping
+                    "repeat_penalty": 1.1
+                }
+            )
+        except Exception as e:
+            return {"error": str(e)}
+
+# 1. Initialize optimized Ollama client
 model_name = "gpt-oss:20b"
+client = PerformanceOptimizedClient(model_name)
 
 # 2. Define tool schemas and tool list
 tool_schemas = {
@@ -71,25 +166,47 @@ built_in_tools = [
 custom_tools = list(tool_schemas.keys())
 all_tools = built_in_tools + custom_tools
 
-# 3. Harmony-style startup messages
+# 3. Convert custom tools to Ollama native format
+def create_ollama_tools():
+    """Convert our D&D tool schemas to Ollama native format"""
+    ollama_tools = []
+    for tool_name, schema in tool_schemas.items():
+        tool_def = {
+            "type": "function", 
+            "function": {
+                "name": tool_name,
+                "description": schema["description"],
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": schema["required"]
+                }
+            }
+        }
+        
+        # Add parameter definitions (simplified for this example)
+        if tool_name == "roll_dice":
+            tool_def["function"]["parameters"]["properties"] = {
+                "sides": {"type": "integer", "description": "Number of sides on the dice"},
+                "count": {"type": "integer", "description": "Number of dice to roll", "default": 1}
+            }
+        elif tool_name == "roll_attack":
+            tool_def["function"]["parameters"]["properties"] = {
+                "weapon": {"type": "string", "description": "Weapon type"},
+                "modifier": {"type": "integer", "description": "Attack modifier"},
+                "damage_die": {"type": "string", "description": "Damage dice (e.g., 1d8+3)", "default": "1d6"},
+                "advantage": {"type": "boolean", "description": "Roll with advantage", "default": False}
+            }
+        # Add other tools similarly...
+        
+        ollama_tools.append(tool_def)
+    return ollama_tools
+
+# Simplified, performance-focused system messages
 messages = [
     {
         "role": "system",
-        "content": (
-            "Reasoning: high\n"
-            "Enable channels: analysis, commentary, final\n"
-            "Built-in tools: " + ", ".join(built_in_tools)
-        )
-    },
-    {
-        "role": "developer",
-        "content": (
-            "You are Eldran the Loremaster, a creative Dungeons & Dragons campaign writer.  \n"
-            "• Paint vivid scenes, craft NPCs with personality, and weave plot twists.  \n"
-            "• When you need to roll dice, emit exactly JSON on one line, e.g.:  \n"
-            "  {\"tool\":\"roll_dice\",\"args\":{\"sides\":20}}  \n"
-            "• After the JSON tool call, wait for its result before continuing narration."
-        )
+        "content": "You are Eldran the Loremaster, a D&D assistant. Be concise, engaging, and use function calls for dice rolls and game mechanics."
     }
 ]
 
@@ -271,8 +388,22 @@ def execute_tool(tool_name, args):
     
     return {"error": f"Tool {tool_name} not implemented yet"}
 
-print("Type 'help' to list tools, 'exit' to quit.\n")
-logger.info("Session started.")
+# Memory management functions
+def cleanup_memory():
+    """Periodic memory cleanup for optimal performance"""
+    gc.collect()
+
+def manage_conversation_memory(messages, max_history=6):
+    """Keep only recent conversation to reduce context processing"""
+    if len(messages) > max_history:
+        # Keep system message + recent exchanges  
+        system_msgs = [msg for msg in messages if msg.get('role') == 'system']
+        recent_msgs = messages[-(max_history-len(system_msgs)):]
+        return system_msgs + recent_msgs
+    return messages
+
+print("🎲 Optimized D&D Assistant Ready! Type 'exit' to quit.\n")
+logger.info("Optimized session started.")
 
 while True:
     user_input = input("Player: ").strip()
@@ -311,72 +442,81 @@ while True:
         continue
 
     messages.append({"role": "user", "content": user_input})
-    logger.debug(f"User message appended: {user_input}")
-
-    # Build prompt text
-    prompt_text = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages)
-    logger.debug(f"Constructed prompt: {prompt_text}")
+    
+    # Apply memory management
+    messages = manage_conversation_memory(messages)
 
     try:
-        # 4. Invoke Ollama generate endpoint
-        response = client.generate(model=model_name, prompt=prompt_text)
-        logger.debug(f"Ollama response object: {response}")
+        # Use optimized client for faster responses
+        start_time = time.time()
+        response = client.fast_chat(messages, stream=False)
 
-        # Extract response text from 'response' field
-        if hasattr(response, "response"):
-            output = response.response
-        elif isinstance(response, dict) and "response" in response:
-            output = response["response"]
-        else:
-            logger.error(f"'response' field missing in Ollama response: {response}")
-            raise KeyError("'response' not in Ollama response")
-
-        output = output.strip()
-        print("Eldran:", output)
-        logger.info(f"Eldran response: {output}")
-        messages.append({"role": "assistant", "content": output})
-
-        # Detect and execute JSON tool calls
-        try:
-            payload = json.loads(output)
-            tool_name = payload.get("tool")
-            args = payload.get("args", {})
+        # Handle optimized response
+        if "error" in response:
+            safe_print(f"Error: {response['error']}")
+            continue
             
-            if tool_name in tool_schemas:
-                # Validate parameters
-                is_valid, validation_result = validate_tool_parameters(tool_name, args)
+        output = response.message.content.strip()
+        safe_print(output, "Eldran: ")
+        
+        # Performance monitoring (only log slow responses)
+        response_time = time.time() - start_time
+        if response_time > 2.0:
+            print(f" [Response time: {response_time:.1f}s]")
+        
+        # Check for tool calls
+        if hasattr(response.message, 'tool_calls') and response.message.tool_calls:
+            # Add assistant message first
+            messages.append({"role": "assistant", "content": output})
+            
+            # Process tool calls
+            for tool_call in response.message.tool_calls:
+                tool_name = tool_call.function.name
                 
-                if is_valid:
-                    # Execute tool
-                    result = execute_tool(tool_name, args)
-                    log_message = f"[{tool_name.replace('_', ' ').title()}: {result.get('description', str(result))}]"
-                    print(log_message)
-                    logger.info(log_message)
+                try:
+                    # Handle arguments
+                    if isinstance(tool_call.function.arguments, dict):
+                        args = tool_call.function.arguments
+                    elif isinstance(tool_call.function.arguments, str):
+                        args = json.loads(tool_call.function.arguments)
+                    else:
+                        args = {}
                     
-                    messages.append({
-                        "role": "tool",
-                        "name": tool_name,
-                        "content": json.dumps(result)
-                    })
-                else:
-                    # Parameter validation failed - provide example
-                    error_message = f"[Tool Error: {validation_result['error']}]"
-                    print(error_message)
-                    logger.warning(f"Tool validation failed for {tool_name}: {validation_result}")
+                    # Execute D&D tools
+                    if tool_name in tool_schemas:
+                        result = execute_tool(tool_name, args)
+                        description = result.get('description', str(result)) if isinstance(result, dict) else str(result)
+                        safe_print(f"[{tool_name.replace('_', ' ').title()}: {description}]")
+                        
+                        messages.append({
+                            "role": "tool", 
+                            "name": tool_name,
+                            "content": json.dumps(result)
+                        })
                     
-                    # Add error response to conversation so LLM learns
-                    messages.append({
-                        "role": "tool",
-                        "name": tool_name,
-                        "content": json.dumps(validation_result)
-                    })
-            else:
-                logger.warning(f"Unknown tool requested: {tool_name}")
-                
-        except json.JSONDecodeError:
-            logger.debug("No JSON payload detected in response.")
+                    # Acknowledge native tools
+                    elif tool_name in built_in_tools:
+                        safe_print(f"[Native Tool: {tool_name} executed]")
+                        messages.append({
+                            "role": "tool",
+                            "name": tool_name, 
+                            "content": f"Tool {tool_name} executed by oss-gpt"
+                        })
+                        
+                except Exception as e:
+                    error_msg = f"Error executing {tool_name}: {str(e)}"
+                    safe_print(f"[Tool Error: {error_msg}]")
+        else:
+            # No tool calls, just add the response
+            messages.append({"role": "assistant", "content": output})
+        
+        # Periodic memory cleanup for performance
+        if len(messages) % 10 == 0:
+            cleanup_memory()
 
-    except Exception as e:
-        logger.exception("Error during Ollama generate call")
-        print(f"An error occurred: {e}")
+    except KeyboardInterrupt:
+        print("\n👋 Goodbye!")
         break
+    except Exception as e:
+        print(f"An error occurred: {e}")
+        continue

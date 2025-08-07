@@ -137,3 +137,176 @@ USER: search the web for brandon sanderson
 2025-08-07 11:13:49,732 [DEBUG] Ollama response object: model='gpt-oss:20b' created_at='2025-08-07T09:13:49.7293963Z' done=True done_reason='stop' total_duration=3215595400 load_duration=39955500 prompt_eval_count=230 prompt_eval_duration=856255300 eval_count=67 eval_duration=2319384600 response='' thinking='The user asks: "search the web for brandon sanderson". We need to use search_web. Then provide the result.' context=[200006, 17360, 200008, 3575, 553, 17554, 162016, 11, 261, 4410, 6439, 2359, 22203, 656, 7788, 17527, 558, 87447, 100594, 25, 220, 1323, 19, 12, 3218, 198, 6576, 3521, 25, 220, 1323, 20, 12, 3062, 12, 3173, 279, 30377, 289, 25, 14093, 279, 2, 13888, 18403, 25, 8450, 11, 49159, 11, 1721, 13, 21030, 2804, 413, 7360, 395, 1753, 3176, 13, 200007, 200006, 1428, 200008, 132196, 25, 57369, 289, 25, 1932, 198, 15592, 18403, 25, 8450, 11, 49159, 11, 1721, 198, 70561, 4200, 8437, 25, 3684, 54968, 11, 717, 6236, 16500, 11, 17496, 18814, 45451, 11, 17496, 77215, 95242, 15518, 82, 198, 2052, 85110, 30139, 25, 1608, 553, 79643, 8719, 290, 86529, 3588, 11, 261, 12879, 415, 113433, 827, 100077, 10308, 10645, 13, 4066, 4269, 25341, 61520, 27106, 11, 13709, 70813, 82, 483, 24476, 11, 326, 106254, 12857, 93863, 13, 4066, 4269, 4296, 481, 1309, 316, 8465, 22078, 11, 22845, 9707, 8205, 402, 1001, 2543, 11, 319, 1940, 22692, 4066, 220, 10494, 17952, 7534, 1484, 1565, 603, 4294, 4285, 70649, 82, 4105, 1243, 455, 6478, 4066, 4269, 6311, 290, 8205, 4584, 2421, 11, 5238, 395, 1617, 1534, 2254, 22014, 120129, 558, 5684, 3162, 25, 10494, 16570, 1243, 723, 19, 2155, 392, 9577, 1243, 220, 19, 11, 392, 9186, 1243, 392, 86066, 1084, 272, 455, 25, 220, 19, 31085, 12440, 25, 3684, 290, 1880, 395, 6341, 263, 10749, 1286, 200007, 200006, 173781, 200005, 35644, 200008, 976, 1825, 31064, 25, 392, 2624, 290, 1880, 395, 6341, 263, 10749, 1286, 4050, 1416, 1309, 316, 1199, 3684, 54968, 13, 7801, 3587, 290, 1534, 13, 200007, 200006, 173781, 200005, 12606, 815, 316, 28, 2624, 54968, 220, 200003, 4108, 200008, 10848, 2975, 7534, 6422, 16634, 14001, 1286, 672, 392, 8169, 77, 1243, 220, 20, 11, 392, 9285, 2799, 67025, 1243, 533, 16, 92]
 2025-08-07 11:13:49,733 [INFO] Eldran response: 
 2025-08-07 11:13:49,733 [DEBUG] No JSON payload detected in response.
+2025-08-07 11:15:24,772 [INFO] Session started.
+2025-08-07 11:19:40,031 [INFO] Session started.
+2025-08-07 11:19:57,186 [DEBUG] User message appended: search the web for Bitcoin
+2025-08-07 11:19:57,189 [DEBUG] connect_tcp.started host='127.0.0.1' port=11434 local_address=None timeout=None socket_options=None
+2025-08-07 11:19:57,190 [DEBUG] connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x000001EF57AC8FB0>
+2025-08-07 11:19:57,190 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2025-08-07 11:19:57,190 [DEBUG] send_request_headers.complete
+2025-08-07 11:19:57,191 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2025-08-07 11:19:57,191 [DEBUG] send_request_body.complete
+2025-08-07 11:19:57,191 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2025-08-07 11:20:07,667 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json; charset=utf-8'), (b'Date', b'Thu, 07 Aug 2025 09:20:07 GMT'), (b'Content-Length', b'635')])
+2025-08-07 11:20:07,667 [INFO] HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2025-08-07 11:20:07,667 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2025-08-07 11:20:07,667 [DEBUG] receive_response_body.complete
+2025-08-07 11:20:07,667 [DEBUG] response_closed.started
+2025-08-07 11:20:07,668 [DEBUG] response_closed.complete
+2025-08-07 11:20:07,668 [DEBUG] Ollama chat response: model='gpt-oss:20b' created_at='2025-08-07T09:20:07.6667288Z' done=True done_reason='stop' total_duration=10475832000 load_duration=1898571100 prompt_eval_count=534 prompt_eval_duration=5072961900 eval_count=81 eval_duration=3476884700 message=Message(role='assistant', content='', thinking='The user wants me to search the web for Bitcoin. According to the instructions, I need to do a web search. I have the built-in tool search_web. So I need to call search_web to gather info on Bitcoin. I will use search_web.', images=None, tool_calls=[ToolCall(function=Function(name='search_web', arguments={'max_results': 5, 'query': 'Bitcoin'}))])
+2025-08-07 11:20:07,668 [INFO] Processing tool calls from Ollama
+2025-08-07 11:20:07,668 [ERROR] Error executing tool search_web: the JSON object must be str, bytes or bytearray, not dict
+2025-08-07 11:20:07,668 [ERROR] Error during Ollama generate call
+Traceback (most recent call last):
+  File "C:\Users\Mrdjan\Documents\workspace\dnd_lol\start.py", line 399, in <module>
+    args = json.loads(tool_call.function.arguments)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Mrdjan\anaconda3\envs\dnd_oss\Lib\json\__init__.py", line 339, in loads
+    raise TypeError(f'the JSON object must be str, bytes or bytearray, '
+TypeError: the JSON object must be str, bytes or bytearray, not dict
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Mrdjan\Documents\workspace\dnd_lol\start.py", line 423, in <module>
+    "tool_call_id": tool_call.id,
+                    ^^^^^^^^^^^^
+  File "C:\Users\Mrdjan\anaconda3\envs\dnd_oss\Lib\site-packages\pydantic\main.py", line 991, in __getattr__
+    raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}')
+AttributeError: 'ToolCall' object has no attribute 'id'
+2025-08-07 11:20:35,891 [INFO] Session started.
+2025-08-07 11:20:42,197 [DEBUG] User message appended: search the web for smederevo
+2025-08-07 11:20:42,200 [DEBUG] connect_tcp.started host='127.0.0.1' port=11434 local_address=None timeout=None socket_options=None
+2025-08-07 11:20:42,201 [DEBUG] connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x0000024D214DCEC0>
+2025-08-07 11:20:42,201 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2025-08-07 11:20:42,201 [DEBUG] send_request_headers.complete
+2025-08-07 11:20:42,201 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2025-08-07 11:20:42,201 [DEBUG] send_request_body.complete
+2025-08-07 11:20:42,202 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2025-08-07 11:20:53,753 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json; charset=utf-8'), (b'Date', b'Thu, 07 Aug 2025 09:20:53 GMT'), (b'Content-Length', b'714')])
+2025-08-07 11:20:53,754 [INFO] HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2025-08-07 11:20:53,754 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2025-08-07 11:20:53,754 [DEBUG] receive_response_body.complete
+2025-08-07 11:20:53,754 [DEBUG] response_closed.started
+2025-08-07 11:20:53,754 [DEBUG] response_closed.complete
+2025-08-07 11:20:53,755 [DEBUG] Ollama chat response: model='gpt-oss:20b' created_at='2025-08-07T09:20:53.7538486Z' done=True done_reason='stop' total_duration=11552031500 load_duration=1902343100 prompt_eval_count=536 prompt_eval_duration=5393603300 eval_count=108 eval_duration=4229905900 message=Message(role='assistant', content='', thinking='User wants a web search for "smederevo". Likely they want information on Smederevo, a city in Serbia. So I need to use web search. The user hasn\'t asked for anything else. They just said "search the web for smederevo". So I should perform a web search. Use search_web. Provide results.', images=None, tool_calls=[ToolCall(function=Function(name='search_web', arguments={'query': 'Smederevo', 'recency': None, 'top_n': 5}))])
+2025-08-07 11:20:53,755 [INFO] Processing tool calls from Ollama
+2025-08-07 11:20:53,755 [ERROR] Error executing tool search_web: the JSON object must be str, bytes or bytearray, not dict
+2025-08-07 11:20:53,755 [ERROR] Error during Ollama generate call
+Traceback (most recent call last):
+  File "C:\Users\Mrdjan\Documents\workspace\dnd_lol\start.py", line 399, in <module>
+    args = json.loads(tool_call.function.arguments)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Mrdjan\anaconda3\envs\dnd_oss\Lib\json\__init__.py", line 339, in loads
+    raise TypeError(f'the JSON object must be str, bytes or bytearray, '
+TypeError: the JSON object must be str, bytes or bytearray, not dict
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Mrdjan\Documents\workspace\dnd_lol\start.py", line 423, in <module>
+    "tool_call_id": tool_call.id,
+                    ^^^^^^^^^^^^
+  File "C:\Users\Mrdjan\anaconda3\envs\dnd_oss\Lib\site-packages\pydantic\main.py", line 991, in __getattr__
+    raise AttributeError(f'{type(self).__name__!r} object has no attribute {item!r}')
+AttributeError: 'ToolCall' object has no attribute 'id'
+2025-08-07 11:23:38,391 [INFO] Session started.
+2025-08-07 11:23:45,900 [DEBUG] User message appended: roll 2d20 for advantage
+2025-08-07 11:23:45,902 [DEBUG] connect_tcp.started host='127.0.0.1' port=11434 local_address=None timeout=None socket_options=None
+2025-08-07 11:23:45,905 [DEBUG] connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000201DC8935F0>
+2025-08-07 11:23:45,905 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2025-08-07 11:23:45,905 [DEBUG] send_request_headers.complete
+2025-08-07 11:23:45,905 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2025-08-07 11:23:45,905 [DEBUG] send_request_body.complete
+2025-08-07 11:23:45,905 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2025-08-07 11:23:53,983 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json; charset=utf-8'), (b'Date', b'Thu, 07 Aug 2025 09:23:53 GMT'), (b'Content-Length', b'984')])
+2025-08-07 11:23:53,984 [INFO] HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2025-08-07 11:23:53,984 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2025-08-07 11:23:53,984 [DEBUG] receive_response_body.complete
+2025-08-07 11:23:53,984 [DEBUG] response_closed.started
+2025-08-07 11:23:53,984 [DEBUG] response_closed.complete
+2025-08-07 11:23:53,984 [DEBUG] Ollama chat response: model='gpt-oss:20b' created_at='2025-08-07T09:23:53.9833513Z' done=True done_reason='stop' total_duration=8078186900 load_duration=54998900 prompt_eval_count=536 prompt_eval_duration=1880528500 eval_count=180 eval_duration=6127187600 message=Message(role='assistant', content='Using the D&D function to roll two 20-sided dice for advantage.', thinking='The user asks: "roll 2d20 for advantage". In D&D function calls, we have roll_dice function which can roll number of dice of given sides. They want advantage, meaning roll 2d20 and pick higher. There\'s no function for advantage directly. But we can call roll_dice twice and pick max. But the function signature is count and sides. So we can roll 2d20 (two dice of 20 sides). That would give two numbers. Then we choose max. So we can call roll_dice with count 2 and sides 20. Then process results. We\'ll do that.', images=None, tool_calls=[ToolCall(function=Function(name='roll_dice', arguments={'count': 2, 'sides': 20}))])
+2025-08-07 11:23:53,984 [INFO] Processing tool calls from Ollama
+2025-08-07 11:23:53,984 [INFO] Processing tool call: roll_dice
+2025-08-07 11:23:53,985 [INFO] Tool args: {'count': 2, 'sides': 20}
+2025-08-07 11:23:53,985 [INFO] Executing custom D&D tool: roll_dice
+2025-08-07 11:23:53,985 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2025-08-07 11:23:53,986 [DEBUG] send_request_headers.complete
+2025-08-07 11:23:53,986 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2025-08-07 11:23:53,986 [DEBUG] send_request_body.complete
+2025-08-07 11:23:53,986 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2025-08-07 11:23:56,535 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json; charset=utf-8'), (b'Date', b'Thu, 07 Aug 2025 09:23:56 GMT'), (b'Content-Length', b'472')])
+2025-08-07 11:23:56,535 [INFO] HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2025-08-07 11:23:56,535 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2025-08-07 11:23:56,536 [DEBUG] receive_response_body.complete
+2025-08-07 11:23:56,536 [DEBUG] response_closed.started
+2025-08-07 11:23:56,536 [DEBUG] response_closed.complete
+2025-08-07 11:25:01,919 [DEBUG] User message appended: search the web smederevo
+2025-08-07 11:25:01,921 [DEBUG] close.started
+2025-08-07 11:25:01,921 [DEBUG] close.complete
+2025-08-07 11:25:01,921 [DEBUG] connect_tcp.started host='127.0.0.1' port=11434 local_address=None timeout=None socket_options=None
+2025-08-07 11:25:01,921 [DEBUG] connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000201DC98B770>
+2025-08-07 11:25:01,921 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2025-08-07 11:25:01,921 [DEBUG] send_request_headers.complete
+2025-08-07 11:25:01,921 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2025-08-07 11:25:01,921 [DEBUG] send_request_body.complete
+2025-08-07 11:25:01,921 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2025-08-07 11:25:04,544 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json; charset=utf-8'), (b'Date', b'Thu, 07 Aug 2025 09:25:04 GMT'), (b'Content-Length', b'507')])
+2025-08-07 11:25:04,544 [INFO] HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2025-08-07 11:25:04,544 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2025-08-07 11:25:04,544 [DEBUG] receive_response_body.complete
+2025-08-07 11:25:04,544 [DEBUG] response_closed.started
+2025-08-07 11:25:04,544 [DEBUG] response_closed.complete
+2025-08-07 11:25:04,544 [DEBUG] Ollama chat response: model='gpt-oss:20b' created_at='2025-08-07T09:25:04.5435387Z' done=True done_reason='stop' total_duration=2621802400 load_duration=34607300 prompt_eval_count=637 prompt_eval_duration=795147700 eval_count=57 eval_duration=1771629000 message=Message(role='assistant', content='', thinking='The user wants to search the web for "smederevo". We have web search tool available. Use search_web.', images=None, tool_calls=[ToolCall(function=Function(name='search_web', arguments={'query': 'smederevo', 'top_n': 5}))])
+2025-08-07 11:25:04,544 [INFO] Processing tool calls from Ollama
+2025-08-07 11:25:04,544 [INFO] Processing tool call: search_web
+2025-08-07 11:25:04,544 [INFO] Tool args: {'query': 'smederevo', 'top_n': 5}
+2025-08-07 11:25:04,544 [INFO] Detected native tool call: search_web
+2025-08-07 11:25:04,545 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2025-08-07 11:25:04,545 [DEBUG] send_request_headers.complete
+2025-08-07 11:25:04,545 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2025-08-07 11:25:04,545 [DEBUG] send_request_body.complete
+2025-08-07 11:25:04,545 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2025-08-07 11:25:06,515 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 200, b'OK', [(b'Content-Type', b'application/json; charset=utf-8'), (b'Date', b'Thu, 07 Aug 2025 09:25:06 GMT'), (b'Content-Length', b'474')])
+2025-08-07 11:25:06,515 [INFO] HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 200 OK"
+2025-08-07 11:25:06,515 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2025-08-07 11:25:06,516 [DEBUG] receive_response_body.complete
+2025-08-07 11:25:06,516 [DEBUG] response_closed.started
+2025-08-07 11:25:06,516 [DEBUG] response_closed.complete
+2025-08-07 11:25:28,362 [DEBUG] User message appended: roll 2d20 for advantage
+2025-08-07 11:25:28,364 [DEBUG] close.started
+2025-08-07 11:25:28,364 [DEBUG] close.complete
+2025-08-07 11:25:28,364 [DEBUG] connect_tcp.started host='127.0.0.1' port=11434 local_address=None timeout=None socket_options=None
+2025-08-07 11:25:28,364 [DEBUG] connect_tcp.complete return_value=<httpcore._backends.sync.SyncStream object at 0x00000201DC98BFE0>
+2025-08-07 11:25:28,364 [DEBUG] send_request_headers.started request=<Request [b'POST']>
+2025-08-07 11:25:28,365 [DEBUG] send_request_headers.complete
+2025-08-07 11:25:28,365 [DEBUG] send_request_body.started request=<Request [b'POST']>
+2025-08-07 11:25:28,365 [DEBUG] send_request_body.complete
+2025-08-07 11:25:28,365 [DEBUG] receive_response_headers.started request=<Request [b'POST']>
+2025-08-07 11:25:32,790 [DEBUG] receive_response_headers.complete return_value=(b'HTTP/1.1', 500, b'Internal Server Error', [(b'Content-Type', b'application/json; charset=utf-8'), (b'Date', b'Thu, 07 Aug 2025 09:25:32 GMT'), (b'Content-Length', b'47')])
+2025-08-07 11:25:32,790 [INFO] HTTP Request: POST http://127.0.0.1:11434/api/chat "HTTP/1.1 500 Internal Server Error"
+2025-08-07 11:25:32,790 [DEBUG] receive_response_body.started request=<Request [b'POST']>
+2025-08-07 11:25:32,790 [DEBUG] receive_response_body.complete
+2025-08-07 11:25:32,790 [DEBUG] response_closed.started
+2025-08-07 11:25:32,790 [DEBUG] response_closed.complete
+2025-08-07 11:25:32,790 [ERROR] Error during Ollama generate call
+Traceback (most recent call last):
+  File "C:\Users\Mrdjan\Documents\workspace\dnd_lol\start.py", line 369, in <module>
+    response = client.chat(
+               ^^^^^^^^^^^^
+  File "C:\Users\Mrdjan\AppData\Roaming\Python\Python312\site-packages\ollama\_client.py", line 342, in chat
+    return self._request(
+           ^^^^^^^^^^^^^^
+  File "C:\Users\Mrdjan\AppData\Roaming\Python\Python312\site-packages\ollama\_client.py", line 180, in _request
+    return cls(**self._request_raw(*args, **kwargs).json())
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Mrdjan\AppData\Roaming\Python\Python312\site-packages\ollama\_client.py", line 124, in _request_raw
+    raise ResponseError(e.response.text, e.response.status_code) from None
+ollama._types.ResponseError: unexpected error format in response (status code: 500)
+2025-08-07 11:36:27,764 [INFO] Session started.
+2025-08-07 11:36:30,526 [ERROR] Generation error
+Traceback (most recent call last):
+  File "C:\Users\Mrdjan\Documents\workspace\dnd_lol\start.py", line 97, in <module>
+    resp = client.generate(
+           ^^^^^^^^^^^^^^^^
+TypeError: Client.generate() got an unexpected keyword argument 'messages'
